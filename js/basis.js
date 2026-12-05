@@ -189,6 +189,64 @@ function kop(titel, terugActie = 'terug', terugTekst = '← Terug') {
   </div>`;
 }
 
+/*
+ * Getypte antwoorden nakijken (Raad het moment, Teken het!). Precies hoeft niet:
+ * hoofdletters, accenten, spaties en een paar typfouten tellen niet mee.
+ * regels: lijst van manieren om goed te zijn; "a|b" = a of b, "a+b" = a en b.
+ */
+const Antwoord = (() => {
+  // Kleine letters, zonder accenten en leestekens: "Agüero!" -> "aguero".
+  function schoon(t) {
+    return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  // Aantal typfouten tussen a en b; twee omgedraaide letters ("kertsdiner") tellen als één.
+  function afstand(a, b) {
+    const d = [];
+    for (let i = 0; i <= a.length; i++) d.push([i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  // Hoeveel typfouten mogen: korte woorden (max, bol, wk) moeten precies, lange mogen er meer.
+  function speling(lengte) {
+    return lengte <= 3 ? 0 : lengte <= 7 ? 1 : lengte <= 11 ? 2 : 3;
+  }
+
+  // Staat dit woord (of deze woorden) ergens in de tekst? Spaties tellen niet mee,
+  // dus "vanpersie" = "van persie". Een woord van 5+ letters mag ook in een langer
+  // woord zitten ("keeperswissel" bevat "wissel", "schaatsen" begint met "schaats").
+  function bevat(woorden, zoek) {
+    const doel = zoek.replace(/ /g, '');
+    const n = zoek.split(' ').length;
+    for (let lengte = 1; lengte <= n + 1; lengte++) {
+      for (let i = 0; i + lengte <= woorden.length; i++) {
+        const stuk = woorden.slice(i, i + lengte).join('');
+        if (afstand(stuk, doel) <= speling(doel.length)) return true;
+        // langere vorm, ook met typfout: "schaatzen" bij schaats
+        if (doel.length >= 5 && (stuk.includes(doel) || afstand(stuk.slice(0, doel.length), doel) <= 1)) return true;
+      }
+    }
+    return false;
+  }
+
+  function klopt(regels, tekst) {
+    const woorden = schoon(tekst).split(' ').filter(Boolean);
+    if (!woorden.length) return false;
+    return regels.some(regel => regel.split('+').every(deel =>
+      deel.split('|').some(zoek => bevat(woorden, schoon(zoek)))));
+  }
+
+  return { schoon, klopt };
+})();
+
 // Zet een punt achter een zin, tenzij die al op . ? of ! eindigt.
 function zin(t) {
   return /[.?!]$/.test(t) ? t : t + '.';

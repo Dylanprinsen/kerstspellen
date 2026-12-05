@@ -1006,6 +1006,11 @@ img { display: block; }
 .tk-tool { height: 42px; padding: 0 14px; border-radius: 21px; border: 0; background: rgba(255,255,255,.14); color: var(--tekst); font: inherit; font-size: 17px; cursor: pointer; }
 .tk-tool.aan { background: var(--goud); color: var(--kaart-tekst); font-weight: 700; }
 .tk-scheiding { width: 1px; height: 30px; background: rgba(255,255,255,.2); margin: 0 4px; }
+.tk-typ { display: flex; gap: 10px; justify-content: center; flex-shrink: 0; }
+.tk-typ .moment-invoer { flex: 1; max-width: 620px; padding: 10px 16px; font-size: 22px; }
+.tk-typ .knop { padding: 10px 22px; font-size: 20px; }
+.tk-melding { align-self: center; background: rgba(229,72,77,.35); border-radius: 14px; padding: 6px 16px; font-size: 18px; font-weight: 600; flex-shrink: 0; }
+.tk-melding.schud { animation: schud .4s; }
 .tk-raad-inhoud { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 32%); gap: 12px; }
 .tk-tekening { background: #fff; border-radius: 18px; overflow: hidden; min-height: 0; display: flex; align-items: center; justify-content: center; box-shadow: var(--schaduw); }
 .tk-tekening img { width: 100%; height: 100%; object-fit: contain; }
@@ -1027,9 +1032,6 @@ img { display: block; }
   .tk-scheiding { display: none; }
   .tk-galerij figure { width: 150px; }
 }
-.teken-controle { position: fixed; inset: 0; z-index: 50; background: rgba(10, 20, 15, .75); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.teken-controle-kaart { background: var(--glas); backdrop-filter: blur(10px); border-radius: 28px; padding: 26px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; animation: plop .35s ease-out; max-width: 560px; }
-.teken-controle-kaart p { margin: 0; font-size: 20px; }
 
 .plaat-teken { background: linear-gradient(135deg, #fefce8, #e7e5e4); display: flex; align-items: center; justify-content: center; }
 .teken-mini { width: 62%; }

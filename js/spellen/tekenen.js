@@ -2,8 +2,9 @@
  * Teken het!
  * Iedereen in het team tekent om de beurt één keer, op de iPad. De tekenaar ziet in het
  * geheim een woord en heeft een paar seconden om het te tekenen (moeilijker = langer).
- * Daarna gaat de iPad naar de rest van het team: die hebben een minuut om te raden en
- * kunnen tot 3 hints vragen, van vaag naar duidelijk; elke hint kost 1 punt.
+ * Daarna gaat de iPad naar de rest van het team: die hebben een minuut om het woord te
+ * typen (typfouten mogen, zie Antwoord in basis.js) en kunnen tot 3 hints vragen, van
+ * vaag naar duidelijk; elke hint kost 1 punt.
  * Vaste mix per team: makkelijk, gemiddeld, moeilijk (moeilijker = meer punten).
  * Woorden komen uit data/tekenen.js en komen op een avond niet dubbel voor.
  */
@@ -52,6 +53,12 @@
     return woord;
   }
 
+  // Goed is: het woord zelf of een van de varianten in goed (typfouten mogen).
+  function klopt(woord, tekst) {
+    return Antwoord.klopt([woord.w, ...(woord.goed || [])], tekst);
+  }
+  window.tekenKlopt = klopt; // voor de test
+
   /* ---------- Beurt ---------- */
 
   function speelBeurt(beurt) {
@@ -65,7 +72,7 @@
       emoji: '✏️',
       teamIndex: beurt.teamIndex,
       uitleg: `${tekenaars.length > 1 ? `Iedereen tekent om de beurt <b>op de iPad</b> (${leden.map(esc).join(', ')})` : 'Eén iemand tekent <b>op de iPad</b>'}, de rest raadt.<br>
-        Daarna krijgen de raders de iPad en <b>${potje.raden} seconden</b>. Een <b>hint</b> vragen mag, maar dat kost een punt.`,
+        Daarna krijgen de raders de iPad en <b>${potje.raden} seconden</b> om het woord te <b>typen</b>. Een <b>hint</b> vragen mag, maar dat kost een punt.`,
       knop: 'Wie tekent er eerst? ✏️',
       verder: () => toonTekenaar(),
       terug: () => beurt.stop(),
@@ -315,7 +322,7 @@
         <div class="groot-emoji">🎨</div>
         <h2>${potje.over > 0 ? 'Klaar met tekenen!' : 'Tijd is om, potlood neer!'}</h2>
         <p><b>${esc(wie)}</b>, geef de iPad aan je team.</p>
-        <p>Jullie hebben <b>${potje.raden} seconden</b> om te raden. Hints vragen mag, maar kost een punt.</p>
+        <p>Jullie hebben <b>${potje.raden} seconden</b> om het woord te typen. Hints vragen mag, maar kost een punt.</p>
         <div class="knoppen"><button class="knop goud groot" data-actie="raden">👀 We hebben de iPad: start het raden</button></div>
       </div>
     `, { stop: () => stoppen(), raden: () => raden() });
@@ -327,6 +334,7 @@
     const wie = potje.tekenaars[potje.nr];
     const totaal = potje.raden;
     potje.over = totaal;
+    potje.gok = '';
     toonScherm(`
       <div class="tk tk-raad">
         <div class="tk-kop">
@@ -335,21 +343,57 @@
           <span class="tk-tijd" id="tk-tijd">${totaal}</span>
         </div>
         <div class="tk-balkje"><i id="tk-balk"></i></div>
+        <form class="tk-typ" id="tk-typ" autocomplete="off">
+          <input class="moment-invoer" id="tk-invoer" type="text" autocomplete="off" autocorrect="off"
+            autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Typ wat het is…">
+          <button class="knop goud" type="submit" id="tk-check">✔️ Check</button>
+        </form>
+        <div class="tk-melding" id="tk-melding" hidden></div>
         <div class="tk-raad-inhoud">
           <div class="tk-tekening">${potje.leeg ? '<p class="tk-leeg">🫥 Er is niets getekend… raad maar!</p>' : `<img src="${potje.tekening}" alt="De tekening">`}</div>
           <div class="tk-zij">
             <div class="teken-waard" id="teken-waard"></div>
             <ol class="teken-hints" id="teken-hints"></ol>
             <button class="knop licht" id="teken-hint">💡 Hint vragen (−1 punt)</button>
-            <button class="knop goud groot" id="teken-geraden">✅ Geraden!</button>
           </div>
         </div>
       </div>
     `, { stop: () => stoppen() });
     document.getElementById('teken-hint').addEventListener('click', () => hint());
-    document.getElementById('teken-geraden').addEventListener('click', () => controle());
+    document.getElementById('tk-typ').addEventListener('submit', e => { e.preventDefault(); controleer(); });
     toonStand();
-    startKlok(totaal, () => resultaat(false));
+    startKlok(totaal, () => tijdOm());
+  }
+
+  // Getypt antwoord nakijken. Fout? Gewoon verder raden zolang de klok loopt.
+  function controleer() {
+    const invoer = document.getElementById('tk-invoer');
+    const tekst = invoer.value.trim();
+    if (!tekst) { invoer.focus(); return; }
+    potje.gok = tekst;
+    if (klopt(potje.woord, tekst)) {
+      stopKlok();
+      invoer.blur();
+      resultaat(true);
+      return;
+    }
+    const melding = document.getElementById('tk-melding');
+    melding.hidden = false;
+    melding.textContent = `❌ “${tekst}” is het niet. Nog een keer!`;
+    melding.classList.remove('schud');
+    void melding.offsetWidth; // animatie opnieuw starten
+    melding.classList.add('schud');
+    invoer.value = '';
+    invoer.focus();
+  }
+
+  // Tijd om: wat nog in het vakje staat telt ook mee.
+  function tijdOm() {
+    const invoer = document.getElementById('tk-invoer');
+    const tekst = invoer ? invoer.value.trim() : '';
+    if (invoer) invoer.blur();
+    if (tekst) potje.gok = tekst;
+    resultaat(!!tekst && klopt(potje.woord, tekst));
   }
 
   function toonStand() {
@@ -365,29 +409,6 @@
     if (potje.hints >= HINTS) return;
     potje.hints += 1;
     toonStand();
-  }
-
-  // Geraden? Klok even stil, woord laten zien en eerlijk afvinken.
-  function controle() {
-    stopKlok();
-    const blok = document.createElement('div');
-    blok.className = 'teken-controle';
-    blok.innerHTML = `<div class="teken-controle-kaart">
-        <p>Het woord was:</p>
-        <div class="teken-woord">${esc(potje.woord.w)}</div>
-        <p>Hadden jullie dit gezegd?</p>
-        <div class="knoppen">
-          <button class="knop goud groot" data-k="ja">✅ Ja, goed! (+${waarde()})</button>
-          <button class="knop licht" data-k="nee">❌ Nee, verder raden</button>
-        </div>
-      </div>`;
-    app.appendChild(blok);
-    blok.querySelector('[data-k=ja]').addEventListener('click', () => { blok.remove(); resultaat(true); });
-    blok.querySelector('[data-k=nee]').addEventListener('click', () => {
-      blok.remove();
-      if (potje.over > 0) startKlok(potje.totaal, () => resultaat(false));
-      else resultaat(false);
-    });
   }
 
   /* ---------- Na elke tekening ---------- */
@@ -406,6 +427,7 @@
           <div>
             <h2>${goed ? '🎉 Geraden!' : '⏰ Tijd is om!'}</h2>
             <p>Het woord was <b>${esc(potje.woord.w)}</b>${potje.hints ? ` (${potje.hints} ${potje.hints === 1 ? 'hint' : 'hints'} gebruikt)` : ''}.</p>
+            ${potje.gok ? `<p class="moment-gok">${goed ? 'Jullie typten' : 'Laatste poging'}: “${esc(potje.gok)}”</p>` : ''}
             <p class="punten-groot" style="color:${potje.team.kleur}"><b>${p ? '+' + pt(p) : 'Geen punten'}</b></p>
           </div>
         </div>
@@ -445,8 +467,8 @@
     naam: NAAM,
     emoji: '✏️',
     minuten: 18,
-    kort: 'Iedereen tekent een keer op de iPad, het team raadt. Lukt het niet? Vraag een hint, maar dat kost punten.',
-    film: 'Iedereen tekent om de beurt een woord op de iPad, en snel, want de tijd loopt! Daarna raadt de rest van het team. Kom je er niet uit? Vraag een hint, maar elke hint kost een punt.',
+    kort: 'Iedereen tekent een keer op de iPad, het team typt wat het is. Lukt het niet? Vraag een hint, maar dat kost punten.',
+    film: 'Iedereen tekent om de beurt een woord op de iPad, en snel, want de tijd loopt! Daarna typt de rest van het team wat het is. Kom je er niet uit? Vraag een hint, maar elke hint kost een punt.',
     instellingen: {
       tekenen: { label: 'Seconden tekenen voor een makkelijk woord (gemiddeld +15, moeilijk +30)', standaard: 30, min: 15, max: 90, stap: 15, eenheid: 'sec' },
       raden: { label: 'Seconden om te raden', standaard: 60, min: 30, max: 120, stap: 15, eenheid: 'sec' },
@@ -455,7 +477,7 @@
     stappen: inst => [
       { icoon: '🙈', tekst: `Iedereen uit het team tekent ${inst.keer === 1 ? '<b>één keer</b>' : `<b>${inst.keer} keer</b>`}. De tekenaar ziet in het geheim een woord.` },
       { icoon: '✏️', tekst: `Teken het <b>op de iPad</b>, zonder praten, letters of cijfers. Makkelijk woord: <b>${inst.tekenen} sec</b>, gemiddeld: ${inst.tekenen + 15}, moeilijk: ${inst.tekenen + 30}.` },
-      { icoon: '📱', tekst: `Tijd om? Geef de iPad aan je team. Die hebben <b>${inst.raden} seconden</b> om te raden.` },
+      { icoon: '⌨️', tekst: `Tijd om? Geef de iPad aan je team. Die hebben <b>${inst.raden} seconden</b> om het woord te <b>typen</b>. Precies hoeft niet: een typfout of "schaatsen" in plaats van "schaats" is ook goed.` },
       { icoon: '💡', tekst: 'Komen de raders er niet uit? Ze kunnen <b>tot 3 hints</b> vragen, van vaag naar duidelijk.' },
     ],
     punten: () => 'Geraden: makkelijk <b>3</b>, gemiddeld <b>4</b>, moeilijk <b>5 punten</b>. Elke hint kost <b>1 punt</b> (geraden is altijd minstens 1).',

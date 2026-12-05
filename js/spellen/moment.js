@@ -30,50 +30,9 @@
 
   /* ---------- Antwoord nakijken ---------- */
 
-  // Kleine letters, zonder accenten en leestekens: "Agüero!" -> "aguero".
-  function schoon(t) {
-    return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ').trim();
-  }
-
-  function afstand(a, b) {
-    let vorige = [...Array(b.length + 1).keys()];
-    for (let i = 1; i <= a.length; i++) {
-      const rij = [i];
-      for (let j = 1; j <= b.length; j++) {
-        rij[j] = Math.min(vorige[j] + 1, rij[j - 1] + 1, vorige[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      }
-      vorige = rij;
-    }
-    return vorige[b.length];
-  }
-
-  // Hoeveel typfouten mogen: korte woorden (max, bol, wk) moeten precies, lange mogen er meer.
-  function speling(lengte) {
-    return lengte <= 3 ? 0 : lengte <= 6 ? 1 : lengte <= 9 ? 2 : 3;
-  }
-
-  // Staat dit woord (of deze woorden) ergens in wat het team typte? Spaties tellen niet mee,
-  // dus "vanpersie" = "van persie" en "abudabi" = "abu dhabi". Een lang woord mag ook in een
-  // samenstelling zitten ("keeperswissel" bevat "wissel").
-  function bevat(woorden, zoek) {
-    const doel = zoek.replace(/ /g, '');
-    const n = zoek.split(' ').length;
-    for (let lengte = 1; lengte <= n + 1; lengte++) {
-      for (let i = 0; i + lengte <= woorden.length; i++) {
-        const stuk = woorden.slice(i, i + lengte).join('');
-        if (afstand(stuk, doel) <= speling(doel.length) || (doel.length >= 5 && stuk.includes(doel))) return true;
-      }
-    }
-    return false;
-  }
-
-  // m.goed: lijst van manieren om goed te zijn; "a|b" = a of b, "a+b" = a en b.
+  // m.goed: lijst van manieren om goed te zijn; "a|b" = a of b, "a+b" = a en b (zie Antwoord in basis.js).
   function klopt(m, tekst) {
-    const woorden = schoon(tekst).split(' ').filter(Boolean);
-    if (!woorden.length) return false;
-    return m.goed.some(regel => regel.split('+').every(deel =>
-      deel.split('|').some(zoek => bevat(woorden, schoon(zoek)))));
+    return Antwoord.klopt(m.goed, tekst);
   }
   window.momentKlopt = klopt; // voor de test
 

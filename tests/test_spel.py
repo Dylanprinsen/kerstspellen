@@ -190,15 +190,22 @@ def teken_boom(pg, kleur=None):
         pg.mouse.up()
 
 
+def teken_typ(pg, tekst, wacht=300):
+    pg.fill("#tk-invoer", tekst)
+    klik(pg, "#tk-check", wacht)
+
+
 def tekenen(pg, team, plan, foto=False):
-    """plan per tekenaar: (hints, 'goed'|'nee'|'tijd'). De eerste tekenaar laat de tijd
-    aflopen (en test terug/wissen), de rest tikt op Klaar."""
+    """plan per tekenaar: (hints, 'goed'|'nee'|'tijd'). 'goed' typt het woord met een typfout
+    of langere vorm, 'nee' typt eerst iets fouts, 'tijd' laat de klok aflopen. De eerste
+    tekenaar laat ook de tekentijd aflopen (en test terug/wissen), de rest tikt op Klaar."""
     klik(pg, f"[data-actie=kies][data-team='{team}']")
     klik(pg, "[data-actie=verder]")
     for k, (hints, uitkomst) in enumerate(plan):
         if foto and k == 0:
             schiet(pg, "17t_teken_tekenaar")
         klik(pg, "[data-actie=woord]")
+        woord = pg.inner_text(".teken-woord").strip().lower()
         if foto and k == 0:
             schiet(pg, "17t_teken_woord")
         klik(pg, "[data-actie=start]", 500)
@@ -219,17 +226,20 @@ def tekenen(pg, team, plan, foto=False):
         klik(pg, "[data-actie=raden]")
         for h in range(hints):
             klik(pg, "#teken-hint")
+        # typfout of langere vorm: "schaatsen", "zchaats"
+        gok = woord + "en" if (k % 2 == 0 and len(woord) > 4) else woord.replace("s", "z", 1)
+        if uitkomst == "nee":
+            teken_typ(pg, "weet ik veel")
+            assert pg.is_visible("#tk-melding"), "geen melding bij fout antwoord"
+            if foto:
+                schiet(pg, "17t_teken_fout")
         if foto and k == 1:
+            pg.fill("#tk-invoer", gok)
             schiet(pg, "17t_teken_raden")
         if uitkomst in ("goed", "nee"):
-            klik(pg, "#teken-geraden")
-            if foto and k == 0:
-                schiet(pg, "17t_teken_controle")
-            if uitkomst == "nee":
-                klik(pg, ".teken-controle [data-k=nee]", 1200)
-                klik(pg, "#teken-geraden")
-            klik(pg, ".teken-controle [data-k=ja]")
+            teken_typ(pg, gok)
         else:
+            pg.fill("#tk-invoer", "iets heel anders")
             pg.evaluate("tekenTijdOp()"); pg.wait_for_timeout(1400)
         if foto and k <= 1:
             schiet(pg, f"17t_teken_uitslag_{k}")
