@@ -119,31 +119,84 @@ MOMENT_JUIST = """() => {
   const id = document.querySelector('.moment-kaart').dataset.id;
   return [...document.querySelectorAll('[data-keuze]')].findIndex(b => b.dataset.keuze === id); }"""
 
+# Een goed antwoord om in te typen: de eerste regel van `goed`, met een typfout erin.
+MOMENT_ANTWOORD = """() => {
+  const id = document.querySelector('.moment-kaart').dataset.id;
+  const m = KERST_DATA.momenten.find(x => x.id === id);
+  const t = m.goed[0].split('+').map(d => d.split('|')[0]).join(' ');
+  return t.length > 6 ? t.slice(0, 2) + t[3] + t[2] + t.slice(4) : t; }"""
+
+
+def moment_typ(pg, goed, foto=None):
+    klik(pg, "[data-k=weten]")
+    tekst = pg.evaluate(MOMENT_ANTWOORD) if goed else "weet ik veel"
+    pg.fill("#moment-invoer", tekst)
+    if foto:
+        schiet(pg, foto)
+    klik(pg, "[data-k=check]")
+
 
 def moment(pg, team, plan, foto=False):
-    """plan per quote: 'direct' (3), 'hint' (2), 'keuze' (1), 'mis' (keuze fout, 0), 'fout' (weten maar fout, 0)."""
+    """plan per quote: 'direct' (typt goed: 3), 'hint' (hint, dan goed: 2), 'foutgok' (fout getypt,
+    hint, dan goed: 2), 'keuze' (1), 'mis' (keuze fout: 0), 'fout' (twee keer fout getypt, keuze fout: 0)."""
     klik(pg, f"[data-actie=kies][data-team='{team}']")
     klik(pg, "[data-actie=verder]")
     for k, stap in enumerate(plan):
         if foto and k == 0:
             schiet(pg, "17_moment_quote")
-        if stap in ("direct", "fout"):
-            klik(pg, "[data-k=weten]")
-            if foto and k == 0:
-                schiet(pg, "17_moment_oordeel")
-            klik(pg, "[data-k=goed]" if stap == "direct" else "[data-k=fout]")
+        if stap == "direct":
+            moment_typ(pg, True, "17_moment_typen" if foto else None)
+        elif stap in ("foutgok", "fout"):
+            moment_typ(pg, False)
+            if foto:
+                schiet(pg, "17_moment_foutgok")
+            if stap == "foutgok":
+                moment_typ(pg, True)
+            else:
+                moment_typ(pg, False)
+                klik(pg, f"[data-keuze]:nth-child({(pg.evaluate(MOMENT_JUIST) + 1) % 4 + 1})")
         else:
             klik(pg, "[data-k=hint]")
             if stap == "hint":
-                klik(pg, "[data-k=weten]"); klik(pg, "[data-k=goed]")
+                moment_typ(pg, True)
             else:
                 klik(pg, "[data-k=keuzes]")
                 if foto:
                     schiet(pg, "17_moment_keuzes")
                 juist = pg.evaluate(MOMENT_JUIST)
                 klik(pg, f"[data-keuze]:nth-child({(juist if stap == 'keuze' else (juist + 1) % 4) + 1})")
+        if foto and k <= 1:
+            schiet(pg, f"17_moment_uitleg_{k}")
+        klik(pg, "[data-actie=verder]")
+
+
+def tekenen(pg, team, plan, foto=False):
+    """plan per tekenaar: (hints, 'goed') of (hints, 'tijd'); bij 'nee' eerst een keer fout afgevinkt."""
+    klik(pg, f"[data-actie=kies][data-team='{team}']")
+    klik(pg, "[data-actie=verder]")
+    for k, (hints, uitkomst) in enumerate(plan):
         if foto and k == 0:
-            schiet(pg, "17_moment_uitleg")
+            schiet(pg, "17t_teken_tekenaar")
+        klik(pg, "[data-actie=woord]")
+        if foto and k == 0:
+            schiet(pg, "17t_teken_woord")
+        klik(pg, "[data-actie=start]", 3400)
+        for h in range(hints):
+            klik(pg, "#teken-hint")
+        if foto and k == 1:
+            schiet(pg, "17t_teken_raden")
+        if uitkomst in ("goed", "nee"):
+            klik(pg, "#teken-geraden")
+            if foto and k == 0:
+                schiet(pg, "17t_teken_controle")
+            if uitkomst == "nee":
+                klik(pg, ".teken-controle [data-k=nee]", 1200)
+                klik(pg, "#teken-geraden")
+            klik(pg, ".teken-controle [data-k=ja]")
+        else:
+            pg.evaluate("tekenTijdOp()"); pg.wait_for_timeout(1300)
+        if foto and k <= 1:
+            schiet(pg, f"17t_teken_uitslag_{k}")
         klik(pg, "[data-actie=verder]")
 
 
@@ -229,16 +282,26 @@ with sync_playwright() as p:
     wie_ben_ik(pg, 1, [["pas", "goed", "goed"], ["goed", "goed"]]); klik(pg, "[data-actie=verder]")
     schiet(pg, "16_uitslag_wbi", heel=True)
     print("na WBI:", pg.evaluate(STAND))
-    # Spel 5: Raad het moment (5 quotes). Verwacht: 3+2+1+0+0 = 6, 5x3 = 15, 0.
+    # Spel 5: Raad het moment (5 quotes). Verwacht: 3+2+2+1+0 = 8, 3+3+3+3+0 = 12, 0.
     klik(pg, "[data-actie=verder]"); schiet(pg, "17_intro_moment")
     klik(pg, "[data-actie=verder]")
-    moment(pg, 0, ["direct", "hint", "keuze", "mis", "fout"], foto=True)
+    moment(pg, 0, ["direct", "foutgok", "hint", "keuze", "fout"], foto=True)
     schiet(pg, "17_moment_klaar"); klik(pg, "[data-actie=verder]")
-    moment(pg, 1, ["direct"] * 5); klik(pg, "[data-actie=verder]")
+    moment(pg, 1, ["direct"] * 4 + ["mis"]); klik(pg, "[data-actie=verder]")
     moment(pg, 2, ["mis"] * 5); klik(pg, "[data-actie=verder]")
     schiet(pg, "17_uitslag_moment", heel=True)
     print("na moment:", pg.evaluate(STAND))
-    # Spel 6: Schatten (4 vragen) + onthulling
+    # Spel 6: Teken het! Mix makkelijk (3) / gemiddeld (4) / moeilijk (5), -1 per hint.
+    # Verwacht: 3+3+0 = 6, 3+4+5 = 12, 0.
+    klik(pg, "[data-actie=verder]"); schiet(pg, "17t_intro_teken")
+    klik(pg, "[data-actie=verder]")
+    tekenen(pg, 0, [(0, "nee"), (1, "goed"), (3, "tijd")], foto=True)
+    schiet(pg, "17t_teken_klaar"); klik(pg, "[data-actie=verder]")
+    tekenen(pg, 1, [(0, "goed")] * 3); klik(pg, "[data-actie=verder]")
+    tekenen(pg, 2, [(0, "tijd")] * 3); klik(pg, "[data-actie=verder]")
+    schiet(pg, "17t_uitslag_teken", heel=True)
+    print("na tekenen:", pg.evaluate(STAND))
+    # Spel 7: Schatten (4 vragen) + onthulling
     klik(pg, "[data-actie=verder]"); schiet(pg, "17_intro_schat")
     klik(pg, "[data-actie=verder]")
     schatten(pg, 0, ["300", "12", "1950", "7"], foto=True)

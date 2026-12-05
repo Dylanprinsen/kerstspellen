@@ -923,7 +923,6 @@ img { display: block; }
 .moment-quote.klein { font-size: 19px; font-weight: 500; opacity: .85; }
 .piep { display: inline-block; background: var(--kaart-tekst); color: var(--kaart-tekst); border-radius: 6px; letter-spacing: -2px; font-style: normal; line-height: 1; padding: 2px 4px; }
 .ontpiept { color: var(--rood); font-style: normal; }
-.moment-vertaling { margin-top: 10px; font-size: 18px; opacity: .7; }
 .moment-bron { margin-top: 12px; font-size: 15px; opacity: .65; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .moment-nog { font: inherit; font-size: 16px; border: 0; background: #eee2cc; color: var(--kaart-tekst); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .moment-hint {
@@ -935,9 +934,13 @@ img { display: block; }
 .moment-acties .knoppen { margin-top: 10px; }
 .moment-acties .quiz-antwoorden { width: 100%; margin-top: 8px; }
 .moment-acties .quiz-antwoord { font-size: clamp(17px, 2.2vw, 21px); }
-.moment-oplossing { background: var(--goud); color: #3a2a00; border-radius: 20px; padding: 12px 26px; animation: plop .4s ease-out; box-shadow: 0 6px 0 var(--goud-donker); }
-.moment-oplossing small { display: block; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
-.moment-oplossing b { font-size: 26px; }
+.moment-invoer {
+  width: min(560px, 100%); font: inherit; font-size: 24px; padding: 14px 18px; border-radius: 16px;
+  border: 3px solid var(--goud); background: var(--kaart); color: var(--kaart-tekst); text-align: center;
+}
+.moment-invoer:focus { outline: none; box-shadow: 0 0 0 4px rgba(255,255,255,.35); }
+.moment-melding { background: rgba(229,72,77,.3); border-radius: 14px; padding: 8px 18px; font-size: 19px; font-weight: 600; animation: plop .4s ease-out; }
+.moment-gok { align-self: flex-start; font-size: 17px; opacity: .8; font-style: italic; }
 .moment-uitleg { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 26px; align-items: center; background: var(--glas); border-radius: 28px; padding: 22px; }
 .moment-foto { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: 50% 30%; border-radius: 22px; border: 5px solid #fff; box-shadow: var(--schaduw); }
 .moment-foto.leeg { display: flex; align-items: center; justify-content: center; font-size: 100px; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.2); }
@@ -969,3 +972,36 @@ img { display: block; }
 .moment-mini-golven i:nth-child(2) { animation-delay: .6s; }
 .moment-mini-golven i:nth-child(3) { animation-delay: 1.2s; }
 @keyframes golf { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+
+/* ---------- Teken het! ---------- */
+.teken-woord {
+  background: var(--kaart); color: var(--kaart-tekst); border-radius: 24px; padding: 18px 40px;
+  font-size: clamp(40px, 8vw, 72px); font-weight: 700; box-shadow: var(--schaduw); animation: plop .4s ease-out;
+}
+.teken-regels { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; font-size: 19px; text-align: left; }
+.teken { display: flex; flex-direction: column; align-items: center; gap: 14px; flex: 1; text-align: center; }
+.teken-klok { width: 100%; display: flex; align-items: center; gap: 16px; }
+.teken-balk { flex: 1; height: 14px; border-radius: 7px; background: rgba(255,255,255,.15); overflow: hidden; }
+.teken-balk i { display: block; height: 100%; width: 100%; background: var(--goud); transition: width 1s linear; }
+.teken-klok span { font-size: clamp(44px, 8vw, 64px); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; }
+.teken-klok span.bijna { color: #ff6b6b; animation: puls .5s ease-in-out infinite; }
+.teken-wie { margin: 0; font-size: 22px; }
+.teken-waard { font-size: 19px; opacity: .85; }
+.teken-hints { list-style: none; padding: 0; margin: 0; width: min(640px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.teken-hints li { background: var(--glas); border-radius: 16px; padding: 10px 18px; font-size: clamp(19px, 2.6vw, 24px); text-align: left; }
+.teken-hints small { display: block; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+.teken .knoppen { margin-top: auto; }
+.teken-controle { position: fixed; inset: 0; z-index: 50; background: rgba(10, 20, 15, .75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.teken-controle-kaart { background: var(--glas); backdrop-filter: blur(10px); border-radius: 28px; padding: 26px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; animation: plop .35s ease-out; max-width: 560px; }
+.teken-controle-kaart p { margin: 0; font-size: 20px; }
+
+.plaat-teken { background: linear-gradient(135deg, #fefce8, #e7e5e4); display: flex; align-items: center; justify-content: center; }
+.teken-mini { width: 62%; }
+.teken-mini path, .teken-mini circle {
+  fill: none; stroke: #1f2937; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 520; stroke-dashoffset: 520; animation: tekenLijn 4s ease-in-out infinite;
+}
+.teken-mini circle { animation-delay: .6s; }
+@keyframes tekenLijn { 45%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.teken-mini-pen { position: absolute; right: 12%; top: 14%; font-size: clamp(32px, 6vw, 54px); animation: wiebel 1s ease-in-out infinite; }
+.teken-mini-vraag { position: absolute; left: 10%; top: 10%; font-size: clamp(30px, 5vw, 48px); font-weight: 700; color: #dc2626; animation: puls 1.4s ease-in-out infinite; }

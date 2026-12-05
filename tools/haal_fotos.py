@@ -50,7 +50,7 @@ OVERRIDES = {
 
 
 def namen():
-    """Alle personen uit de data-bestanden (Instagram, medailles, Wie ben ik?-sporters)."""
+    """Alle personen uit de data-bestanden (Instagram, medailles, Wie ben ik?-sporters, momenten)."""
     gezien = []
     for bestand in ["instagram.js", "medailles.js"]:
         tekst = (MAP / "data" / bestand).read_text()
@@ -60,6 +60,8 @@ def namen():
     blok = tekst.split("sporters:")[1].split("uitbeelden:")[0]
     blok = blok.split("kaarten:")[1]
     gezien += re.findall(r"'((?:[^'\\]|\\.)*)'", blok)
+    # Foto's bij de onthulling van Raad het moment.
+    gezien += re.findall(r"foto: '((?:[^'\\]|\\.)*)'", (MAP / "data" / "momenten.js").read_text())
     uniek = []
     for n in gezien:
         if n not in uniek:
