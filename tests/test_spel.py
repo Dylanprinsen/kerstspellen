@@ -124,7 +124,9 @@ MOMENT_ANTWOORD = """() => {
   const id = document.querySelector('.moment-kaart').dataset.id;
   const m = KERST_DATA.momenten.find(x => x.id === id);
   const t = m.goed[0].split('+').map(d => d.split('|')[0]).join(' ');
-  return t.length > 6 ? t.slice(0, 2) + t[3] + t[2] + t.slice(4) : t; }"""
+  // typfout (twee letters omgedraaid) in het langste woord, als dat lang genoeg is
+  const w = t.split(' ').reduce((a, b) => b.length > a.length ? b : a, '');
+  return w.length > 6 ? t.replace(w, w.slice(0, 2) + w[3] + w[2] + w.slice(4)) : t; }"""
 
 
 def moment_typ(pg, goed, foto=None):
@@ -170,8 +172,27 @@ def moment(pg, team, plan, foto=False):
         klik(pg, "[data-actie=verder]")
 
 
+def teken_boom(pg, kleur=None):
+    """Tekent een kerstboompje (driehoek + stam) met de muis op het tekenvel."""
+    box = pg.locator("#tk-canvas").bounding_box()
+    x, y, w, h = box["x"], box["y"], box["width"], box["height"]
+    if kleur is not None:
+        pg.click(f".tk-kleur >> nth={kleur}")
+    lijnen = [
+        [(0.5, 0.15), (0.3, 0.7), (0.7, 0.7), (0.5, 0.15)],
+        [(0.46, 0.7), (0.46, 0.85), (0.54, 0.85), (0.54, 0.7)],
+    ]
+    for lijn in lijnen:
+        pg.mouse.move(x + w * lijn[0][0], y + h * lijn[0][1])
+        pg.mouse.down()
+        for (a, b) in lijn[1:]:
+            pg.mouse.move(x + w * a, y + h * b, steps=12)
+        pg.mouse.up()
+
+
 def tekenen(pg, team, plan, foto=False):
-    """plan per tekenaar: (hints, 'goed') of (hints, 'tijd'); bij 'nee' eerst een keer fout afgevinkt."""
+    """plan per tekenaar: (hints, 'goed'|'nee'|'tijd'). De eerste tekenaar laat de tijd
+    aflopen (en test terug/wissen), de rest tikt op Klaar."""
     klik(pg, f"[data-actie=kies][data-team='{team}']")
     klik(pg, "[data-actie=verder]")
     for k, (hints, uitkomst) in enumerate(plan):
@@ -180,7 +201,22 @@ def tekenen(pg, team, plan, foto=False):
         klik(pg, "[data-actie=woord]")
         if foto and k == 0:
             schiet(pg, "17t_teken_woord")
-        klik(pg, "[data-actie=start]", 3400)
+        klik(pg, "[data-actie=start]", 500)
+        teken_boom(pg, kleur=2)
+        if k == 0:
+            klik(pg, "#tk-terug", 200)
+            klik(pg, "#tk-wis", 200)
+            klik(pg, "#tk-terug", 200)  # wissen ongedaan
+            pg.click("[data-dikte=dik]")
+            teken_boom(pg, kleur=1)
+            if foto:
+                schiet(pg, "17t_teken_tekenen")
+            pg.evaluate("tekenTijdOp()"); pg.wait_for_timeout(1400)
+        else:
+            klik(pg, "#tk-klaar")
+        if foto and k == 0:
+            schiet(pg, "17t_teken_doorgeven")
+        klik(pg, "[data-actie=raden]")
         for h in range(hints):
             klik(pg, "#teken-hint")
         if foto and k == 1:
@@ -194,7 +230,7 @@ def tekenen(pg, team, plan, foto=False):
                 klik(pg, "#teken-geraden")
             klik(pg, ".teken-controle [data-k=ja]")
         else:
-            pg.evaluate("tekenTijdOp()"); pg.wait_for_timeout(1300)
+            pg.evaluate("tekenTijdOp()"); pg.wait_for_timeout(1400)
         if foto and k <= 1:
             schiet(pg, f"17t_teken_uitslag_{k}")
         klik(pg, "[data-actie=verder]")

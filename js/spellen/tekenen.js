@@ -1,10 +1,10 @@
 /*
  * Teken het!
- * Iedereen in het team tekent om de beurt één keer, op papier. De tekenaar ziet in het
- * geheim een woord op de iPad, start de klok en geeft de iPad aan de rest van het team.
- * Die raden hardop. Lukt het niet? Op de iPad kunnen ze tot 3 hints vragen, van vaag
- * naar duidelijk; elke hint kost 1 punt.
- * Vaste mix per team: makkelijk, gemiddeld, moeilijk (moeilijker = meer tijd en punten).
+ * Iedereen in het team tekent om de beurt één keer, op de iPad. De tekenaar ziet in het
+ * geheim een woord en heeft een paar seconden om het te tekenen (moeilijker = langer).
+ * Daarna gaat de iPad naar de rest van het team: die hebben een minuut om te raden en
+ * kunnen tot 3 hints vragen, van vaag naar duidelijk; elke hint kost 1 punt.
+ * Vaste mix per team: makkelijk, gemiddeld, moeilijk (moeilijker = meer punten).
  * Woorden komen uit data/tekenen.js en komen op een avond niet dubbel voor.
  */
 (function () {
@@ -17,10 +17,12 @@
   };
   const VOLGORDE = ['makkelijk', 'gemiddeld', 'moeilijk'];
   const HINTS = 3;
+  const KLEUREN = ['#1f2937', '#dc2626', '#16a34a', '#2563eb', '#f59e0b', '#92400e'];
+  const DIKTES = { dun: 5, dik: 12, gum: 34 };
   let potje = null;
 
-  function seconden(niveau) {
-    return potje.seconden + NIVEAUS[niveau].extra;
+  function tekentijd(niveau) {
+    return potje.tekenen + NIVEAUS[niveau].extra;
   }
 
   function waarde() {
@@ -31,9 +33,9 @@
     return `${n} ${n === 1 ? 'punt' : 'punten'}`;
   }
 
-  function chip(niveau, sec) {
+  function chip(niveau) {
     const n = NIVEAUS[niveau];
-    return `<span class="niveau-chip niveau-${n.chip}">${n.emoji} ${n.titel} · ${sec} sec · ${pt(n.punten)}</span>`;
+    return `<span class="niveau-chip niveau-${n.chip}">${n.emoji} ${n.titel} · ${tekentijd(niveau)} sec tekenen · ${pt(n.punten)}</span>`;
   }
 
   // Nog niet getekend woord van dit niveau; daarna weer van voren af aan.
@@ -57,13 +59,13 @@
     const leden = team.leden.length ? team.leden.slice() : [team.naam];
     const tekenaars = [];
     for (let r = 0; r < beurt.inst.keer; r++) tekenaars.push(...leden);
-    potje = { beurt, team, tekenaars, nr: 0, seconden: beurt.inst.seconden, uitslag: [] };
+    potje = { beurt, team, tekenaars, nr: 0, tekenen: beurt.inst.tekenen, raden: beurt.inst.raden, uitslag: [] };
     toonBeurt({
       spel: NAAM,
       emoji: '✏️',
       teamIndex: beurt.teamIndex,
-      uitleg: `Leg <b>pen en papier</b> klaar! ${tekenaars.length > 1 ? `Iedereen tekent om de beurt (${leden.map(esc).join(', ')})` : 'Eén iemand tekent'}, de rest raadt.<br>
-        De raders houden de iPad vast en kunnen een <b>hint</b> vragen, maar dat kost een punt.`,
+      uitleg: `${tekenaars.length > 1 ? `Iedereen tekent om de beurt <b>op de iPad</b> (${leden.map(esc).join(', ')})` : 'Eén iemand tekent <b>op de iPad</b>'}, de rest raadt.<br>
+        Daarna krijgen de raders de iPad en <b>${potje.raden} seconden</b>. Een <b>hint</b> vragen mag, maar dat kost een punt.`,
       knop: 'Wie tekent er eerst? ✏️',
       verder: () => toonTekenaar(),
       terug: () => beurt.stop(),
@@ -78,12 +80,38 @@
     </div>`;
   }
 
-  function stoppen() {
-    if (!confirm('Stoppen? Deze beurt telt dan niet en jullie mogen straks opnieuw.')) return;
+  function stopKlok() {
     clearInterval(potje.klok);
     potje.klok = null;
+  }
+
+  function stoppen() {
+    if (!confirm('Stoppen? Deze beurt telt dan niet en jullie mogen straks opnieuw.')) return;
+    stopKlok();
     potje.beurt.stop();
   }
+
+  // Loopt elke seconde af; bij 0 volgt klaar().
+  function startKlok(totaal, klaar) {
+    stopKlok();
+    potje.totaal = totaal;
+    potje.klok = setInterval(() => {
+      potje.over -= 1;
+      const tijd = document.getElementById('tk-tijd');
+      if (!tijd) { stopKlok(); return; }
+      tijd.textContent = Math.max(0, potje.over);
+      tijd.classList.toggle('bijna', potje.over <= 10);
+      const balk = document.getElementById('tk-balk');
+      if (balk) balk.style.width = Math.max(0, potje.over / totaal) * 100 + '%';
+      if (potje.over <= 0) {
+        stopKlok();
+        klaar();
+      }
+    }, 1000);
+  }
+
+  // Voor de test: laat de lopende klok meteen bijna aflopen.
+  window.tekenTijdOp = () => { if (potje) potje.over = 1; };
 
   // Alleen de tekenaar kijkt.
   function toonTekenaar() {
@@ -96,7 +124,7 @@
         <p>Tekenaar:</p>
         <h2>${esc(wie)}</h2>
         <p><b>Alleen ${esc(wie)} kijkt nu!</b> De rest kijkt even weg. 🙈</p>
-        <div class="niveau-rij">${chip(potje.niveau, seconden(potje.niveau))}</div>
+        <div class="niveau-rij">${chip(potje.niveau)}</div>
         <div class="knoppen"><button class="knop goud groot" data-actie="woord">👀 Laat mijn woord zien</button></div>
       </div>
     `, { stop: () => stoppen(), woord: () => toonWoord() });
@@ -111,70 +139,217 @@
       <div class="midden schuif-in">
         <p>${esc(wie)}, jij tekent:</p>
         <div class="teken-woord">${esc(potje.woord.w)}</div>
-        <div class="niveau-rij">${chip(potje.niveau, seconden(potje.niveau))}</div>
+        <div class="niveau-rij">${chip(potje.niveau)}</div>
         <ul class="teken-regels">
-          <li>✏️ Teken op papier, zo duidelijk mogelijk.</li>
+          <li>⏱️ Je hebt <b>${tekentijd(potje.niveau)} seconden</b>. Eerder klaar? Tik op "Klaar".</li>
           <li>🤐 Niet praten, geen letters en geen cijfers!</li>
-          <li>👉 Mag wel: knikken en wijzen naar je tekening.</li>
+          <li>🙈 De rest kijkt niet mee tot je klaar bent.</li>
         </ul>
-        <div class="knoppen"><button class="knop goud groot" data-actie="start">▶️ Start, en geef de iPad aan je team</button></div>
+        <div class="knoppen"><button class="knop goud groot" data-actie="start">▶️ Start met tekenen</button></div>
       </div>
-    `, { stop: () => stoppen(), start: () => aftellen() });
+    `, { stop: () => stoppen(), start: () => tekenen() });
   }
 
-  function aftellen() {
-    let n = 3;
-    toonScherm(`<div class="midden"><div class="aftel" id="aftel">3</div><p>Geef de iPad aan je team. Pak je pen!</p></div>`);
-    const t = setInterval(() => {
-      n -= 1;
-      const el = document.getElementById('aftel');
-      if (!el) { clearInterval(t); return; }
-      if (n === 0) { clearInterval(t); raden(); return; }
-      el.textContent = n;
-    }, 1000);
+  /* ---------- Tekenen (de tekenaar heeft de iPad) ---------- */
+
+  function tekenen() {
+    const totaal = tekentijd(potje.niveau);
+    potje.over = totaal;
+    toonScherm(`
+      <div class="tk">
+        <div class="tk-kop">
+          <button class="terug" data-actie="stop">✕</button>
+          <div class="tk-opdracht">Teken: <b>${esc(potje.woord.w)}</b></div>
+          <span class="tk-tijd" id="tk-tijd">${totaal}</span>
+          <button class="knop goud" id="tk-klaar">✅ Klaar</button>
+        </div>
+        <div class="tk-balkje"><i id="tk-balk"></i></div>
+        <div class="tk-doek" id="tk-doek"><canvas id="tk-canvas"></canvas></div>
+        <div class="tk-gereedschap">
+          ${KLEUREN.map((k, i) => `<button class="tk-kleur${i ? '' : ' aan'}" data-kleur="${k}" style="background:${k}" aria-label="Kleur"></button>`).join('')}
+          <span class="tk-scheiding"></span>
+          <button class="tk-tool aan" data-dikte="dun">✏️ Dun</button>
+          <button class="tk-tool" data-dikte="dik">🖌️ Dik</button>
+          <button class="tk-tool" data-dikte="gum">🧽 Gum</button>
+          <span class="tk-scheiding"></span>
+          <button class="tk-tool" id="tk-terug">↶ Terug</button>
+          <button class="tk-tool" id="tk-wis">🗑️ Wis</button>
+        </div>
+      </div>
+    `, { stop: () => stoppen() });
+    const doek = maakDoek(document.getElementById('tk-canvas'));
+    potje.doek = doek;
+    document.querySelectorAll('.tk-kleur').forEach(knop => knop.addEventListener('click', () => {
+      document.querySelectorAll('.tk-kleur').forEach(k => k.classList.toggle('aan', k === knop));
+      doek.kleur = knop.dataset.kleur;
+      if (doek.dikte === 'gum') kiesDikte('dun');
+    }));
+    const kiesDikte = d => {
+      doek.dikte = d;
+      document.querySelectorAll('[data-dikte]').forEach(k => k.classList.toggle('aan', k.dataset.dikte === d));
+    };
+    document.querySelectorAll('[data-dikte]').forEach(knop => knop.addEventListener('click', () => kiesDikte(knop.dataset.dikte)));
+    document.getElementById('tk-terug').addEventListener('click', () => doek.terug());
+    document.getElementById('tk-wis').addEventListener('click', () => doek.wis());
+    document.getElementById('tk-klaar').addEventListener('click', () => { stopKlok(); klaarMetTekenen(); });
+    startKlok(totaal, () => klaarMetTekenen());
+  }
+
+  // Tekenvel: lijnen in CSS-pixels, zodat draaien van de iPad alleen opnieuw tekenen is.
+  function maakDoek(canvas) {
+    const ctx = canvas.getContext('2d');
+    const stappen = []; // lijnen en 'wis'-momenten, zodat "terug" ook wissen ongedaan maakt
+    const doek = { kleur: KLEUREN[0], dikte: 'dun', leeg: true };
+    let lijn = null;
+    let vinger = null;
+    let breed = 0;
+    let hoog = 0;
+
+    function zichtbaar() {
+      const laatsteWis = stappen.lastIndexOf('wis');
+      return stappen.slice(laatsteWis + 1);
+    }
+
+    function trek(l, van) {
+      ctx.strokeStyle = l.kleur;
+      ctx.lineWidth = l.dikte;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      const p = l.p;
+      const start = Math.max(0, van - 1);
+      ctx.moveTo(p[start][0], p[start][1]);
+      if (p.length === 1) ctx.lineTo(p[0][0] + 0.1, p[0][1]);
+      for (let i = start + 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
+      ctx.stroke();
+    }
+
+    function alles() {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, breed, hoog);
+      zichtbaar().forEach(l => trek(l, 0));
+      doek.leeg = !zichtbaar().some(l => l.kleur !== '#fff');
+    }
+
+    function maat() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dpr = window.devicePixelRatio || 1;
+      breed = r.width;
+      hoog = r.height;
+      canvas.width = Math.round(breed * dpr);
+      canvas.height = Math.round(hoog * dpr);
+      canvas.style.width = breed + 'px';
+      canvas.style.height = hoog + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      alles();
+    }
+
+    function punt(e) {
+      const r = canvas.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (vinger !== null) return; // tweede vinger of handpalm negeren
+      e.preventDefault();
+      vinger = e.pointerId;
+      canvas.setPointerCapture(e.pointerId);
+      const gum = doek.dikte === 'gum';
+      lijn = { kleur: gum ? '#fff' : doek.kleur, dikte: DIKTES[doek.dikte], p: [punt(e)] };
+      stappen.push(lijn);
+      trek(lijn, 0);
+      if (!gum) doek.leeg = false;
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (e.pointerId !== vinger || !lijn) return;
+      e.preventDefault();
+      const van = lijn.p.length;
+      const reeks = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      (reeks.length ? reeks : [e]).forEach(x => lijn.p.push(punt(x)));
+      trek(lijn, van);
+    });
+    const los = e => {
+      if (e.pointerId !== vinger) return;
+      vinger = null;
+      lijn = null;
+    };
+    canvas.addEventListener('pointerup', los);
+    canvas.addEventListener('pointercancel', los);
+
+    const kijker = new ResizeObserver(() => maat());
+    kijker.observe(canvas.parentElement);
+
+    doek.terug = () => { stappen.pop(); alles(); };
+    doek.wis = () => { if (zichtbaar().length) { stappen.push('wis'); alles(); } };
+    doek.plaatje = (max, soort = 'image/png', kwaliteit) => {
+      const schaal = max ? Math.min(1, max / canvas.width) : 1;
+      if (schaal === 1 && soort === 'image/png') return canvas.toDataURL(soort);
+      const klein = document.createElement('canvas');
+      klein.width = Math.round(canvas.width * schaal);
+      klein.height = Math.round(canvas.height * schaal);
+      const k = klein.getContext('2d');
+      k.fillStyle = '#fff';
+      k.fillRect(0, 0, klein.width, klein.height);
+      k.drawImage(canvas, 0, 0, klein.width, klein.height);
+      return klein.toDataURL(soort, kwaliteit);
+    };
+    doek.stop = () => kijker.disconnect();
+    maat();
+    return doek;
+  }
+
+  // Tekening bewaren en de iPad laten doorgeven; het woord blijft geheim.
+  function klaarMetTekenen() {
+    const doek = potje.doek;
+    if (!doek) return;
+    potje.doek = null;
+    doek.stop();
+    potje.tekening = doek.plaatje();
+    potje.mini = doek.plaatje(320, 'image/jpeg', 0.7);
+    potje.leeg = doek.leeg;
+    const wie = potje.tekenaars[potje.nr];
+    toonScherm(`
+      ${spelkop()}
+      <div class="midden schuif-in">
+        <div class="groot-emoji">🎨</div>
+        <h2>${potje.over > 0 ? 'Klaar met tekenen!' : 'Tijd is om, potlood neer!'}</h2>
+        <p><b>${esc(wie)}</b>, geef de iPad aan je team.</p>
+        <p>Jullie hebben <b>${potje.raden} seconden</b> om te raden. Hints vragen mag, maar kost een punt.</p>
+        <div class="knoppen"><button class="knop goud groot" data-actie="raden">👀 We hebben de iPad: start het raden</button></div>
+      </div>
+    `, { stop: () => stoppen(), raden: () => raden() });
   }
 
   /* ---------- Raden (de raders hebben de iPad) ---------- */
 
   function raden() {
     const wie = potje.tekenaars[potje.nr];
-    const totaal = seconden(potje.niveau);
+    const totaal = potje.raden;
     potje.over = totaal;
     toonScherm(`
-      ${spelkop()}
-      <div class="teken schuif-in">
-        <div class="teken-klok"><div class="teken-balk"><i id="teken-balk"></i></div><span id="teken-tijd">${potje.over}</span></div>
-        <p class="teken-wie">✏️ <b>${esc(wie)}</b> tekent. Wat is het? Roep het maar!</p>
-        <div class="teken-waard" id="teken-waard"></div>
-        <ol class="teken-hints" id="teken-hints"></ol>
-        <div class="knoppen">
-          <button class="knop licht" id="teken-hint">💡 Hint vragen (−1 punt)</button>
-          <button class="knop goud groot" id="teken-geraden">✅ Geraden!</button>
+      <div class="tk tk-raad">
+        <div class="tk-kop">
+          <button class="terug" data-actie="stop">✕</button>
+          <div class="tk-opdracht">Wat heeft <b>${esc(wie)}</b> getekend?</div>
+          <span class="tk-tijd" id="tk-tijd">${totaal}</span>
+        </div>
+        <div class="tk-balkje"><i id="tk-balk"></i></div>
+        <div class="tk-raad-inhoud">
+          <div class="tk-tekening">${potje.leeg ? '<p class="tk-leeg">🫥 Er is niets getekend… raad maar!</p>' : `<img src="${potje.tekening}" alt="De tekening">`}</div>
+          <div class="tk-zij">
+            <div class="teken-waard" id="teken-waard"></div>
+            <ol class="teken-hints" id="teken-hints"></ol>
+            <button class="knop licht" id="teken-hint">💡 Hint vragen (−1 punt)</button>
+            <button class="knop goud groot" id="teken-geraden">✅ Geraden!</button>
+          </div>
         </div>
       </div>
     `, { stop: () => stoppen() });
     document.getElementById('teken-hint').addEventListener('click', () => hint());
     document.getElementById('teken-geraden').addEventListener('click', () => controle());
     toonStand();
-    startKlok(totaal);
-  }
-
-  function startKlok(totaal) {
-    clearInterval(potje.klok);
-    potje.klok = setInterval(() => {
-      potje.over -= 1;
-      const tijd = document.getElementById('teken-tijd');
-      if (!tijd) { clearInterval(potje.klok); return; }
-      tijd.textContent = Math.max(0, potje.over);
-      tijd.classList.toggle('bijna', potje.over <= 10);
-      document.getElementById('teken-balk').style.width = Math.max(0, potje.over / totaal) * 100 + '%';
-      if (potje.over <= 0) {
-        clearInterval(potje.klok);
-        potje.klok = null;
-        resultaat(false);
-      }
-    }, 1000);
-    potje.totaal = totaal;
+    startKlok(totaal, () => resultaat(false));
   }
 
   function toonStand() {
@@ -194,8 +369,7 @@
 
   // Geraden? Klok even stil, woord laten zien en eerlijk afvinken.
   function controle() {
-    clearInterval(potje.klok);
-    potje.klok = null;
+    stopKlok();
     const blok = document.createElement('div');
     blok.className = 'teken-controle';
     blok.innerHTML = `<div class="teken-controle-kaart">
@@ -211,29 +385,30 @@
     blok.querySelector('[data-k=ja]').addEventListener('click', () => { blok.remove(); resultaat(true); });
     blok.querySelector('[data-k=nee]').addEventListener('click', () => {
       blok.remove();
-      if (potje.over > 0) startKlok(potje.totaal);
+      if (potje.over > 0) startKlok(potje.totaal, () => resultaat(false));
       else resultaat(false);
     });
   }
-
-  // Voor de test: laat de klok meteen bijna aflopen.
-  window.tekenTijdOp = () => { if (potje) potje.over = 1; };
 
   /* ---------- Na elke tekening ---------- */
 
   function resultaat(goed) {
     const wie = potje.tekenaars[potje.nr];
     const p = goed ? waarde() : 0;
-    potje.uitslag.push({ wie, woord: potje.woord.w, niveau: potje.niveau, hints: potje.hints, punten: p });
+    potje.uitslag.push({ wie, woord: potje.woord.w, niveau: potje.niveau, hints: potje.hints, punten: p, mini: potje.mini });
     const laatste = potje.nr + 1 >= potje.tekenaars.length;
     const volgende = laatste ? null : potje.tekenaars[potje.nr + 1];
     toonScherm(`
       ${spelkop()}
       <div class="midden schuif-in">
-        <div class="groot-emoji">${goed ? '🎉' : '⏰'}</div>
-        <h2>${goed ? 'Geraden!' : 'Tijd is om!'}</h2>
-        <p>Het woord was <b>${esc(potje.woord.w)}</b>${potje.hints ? ` (${potje.hints} ${potje.hints === 1 ? 'hint' : 'hints'} gebruikt)` : ''}.</p>
-        <p class="punten-groot" style="color:${potje.team.kleur}"><b>${p ? '+' + pt(p) : 'Geen punten'}</b></p>
+        <div class="tk-uitslag">
+          <img class="tk-mini" src="${potje.mini}" alt="">
+          <div>
+            <h2>${goed ? '🎉 Geraden!' : '⏰ Tijd is om!'}</h2>
+            <p>Het woord was <b>${esc(potje.woord.w)}</b>${potje.hints ? ` (${potje.hints} ${potje.hints === 1 ? 'hint' : 'hints'} gebruikt)` : ''}.</p>
+            <p class="punten-groot" style="color:${potje.team.kleur}"><b>${p ? '+' + pt(p) : 'Geen punten'}</b></p>
+          </div>
+        </div>
         ${volgende ? `<p>Volgende tekenaar: <b>${esc(volgende)}</b>. Geef de iPad aan ${esc(volgende)}!</p>` : ''}
         <div class="knoppen"><button class="knop goud groot" data-actie="verder">${laatste ? 'Klaar! Bekijk de score ▶️' : `${esc(volgende)} is aan de beurt ▶️`}</button></div>
       </div>
@@ -257,7 +432,10 @@
       tekst: `${geraden} van ${u.length} geraden`,
       titel: `${geraden} van de ${u.length} tekeningen geraden!`,
       emoji: geraden === u.length ? '🎨' : geraden ? '👏' : '🎅',
-      details: `<ul class="tijden-lijst">${u.map(x => `<li><span>${NIVEAUS[x.niveau].emoji} ${esc(x.wie)}: ${esc(x.woord)}${x.hints ? ` · 💡${x.hints}` : ''}</span><b>${x.punten ? '+' + x.punten : '0'}</b></li>`).join('')}</ul>`,
+      details: `<div class="tk-galerij">${u.map(x => `<figure>
+          <img src="${x.mini}" alt="">
+          <figcaption>${NIVEAUS[x.niveau].emoji} ${esc(x.wie)}: <b>${esc(x.woord)}</b>${x.hints ? ` · 💡${x.hints}` : ''} · ${x.punten ? '+' + x.punten : '0'}</figcaption>
+        </figure>`).join('')}</div>`,
       feest: geraden === u.length,
     });
   }
@@ -266,18 +444,19 @@
     id: 'tekenen',
     naam: NAAM,
     emoji: '✏️',
-    minuten: 14,
-    kort: 'Iedereen tekent een keer, het team raadt. Lukt het niet? Vraag een hint op de iPad, maar dat kost punten.',
-    film: 'Pak pen en papier! Iedereen tekent om de beurt een woord, en de rest van het team raadt. Kom je er niet uit? Vraag een hint op de iPad, maar elke hint kost een punt.',
+    minuten: 18,
+    kort: 'Iedereen tekent een keer op de iPad, het team raadt. Lukt het niet? Vraag een hint, maar dat kost punten.',
+    film: 'Iedereen tekent om de beurt een woord op de iPad, en snel, want de tijd loopt! Daarna raadt de rest van het team. Kom je er niet uit? Vraag een hint, maar elke hint kost een punt.',
     instellingen: {
-      seconden: { label: 'Seconden voor een makkelijk woord (gemiddeld +15, moeilijk +30)', standaard: 60, min: 30, max: 120, stap: 15, eenheid: 'sec' },
+      tekenen: { label: 'Seconden tekenen voor een makkelijk woord (gemiddeld +15, moeilijk +30)', standaard: 30, min: 15, max: 90, stap: 15, eenheid: 'sec' },
+      raden: { label: 'Seconden om te raden', standaard: 60, min: 30, max: 120, stap: 15, eenheid: 'sec' },
       keer: { label: 'Hoe vaak tekent iedereen?', standaard: 1, min: 1, max: 3, stap: 1 },
     },
     stappen: inst => [
-      { icoon: '📝', tekst: `Leg <b>pen en papier</b> klaar. Iedereen uit het team tekent ${inst.keer === 1 ? '<b>één keer</b>' : `<b>${inst.keer} keer</b>`}.` },
-      { icoon: '🙈', tekst: 'De tekenaar ziet in het geheim een woord, start de klok en geeft de iPad aan de raders.' },
-      { icoon: '🤐', tekst: `Tekenen zonder praten, letters of cijfers. Makkelijk woord: <b>${inst.seconden} sec</b>, gemiddeld: ${inst.seconden + 15}, moeilijk: ${inst.seconden + 30}.` },
-      { icoon: '💡', tekst: 'Komen de raders er niet uit? Ze kunnen op de iPad <b>tot 3 hints</b> vragen, van vaag naar duidelijk.' },
+      { icoon: '🙈', tekst: `Iedereen uit het team tekent ${inst.keer === 1 ? '<b>één keer</b>' : `<b>${inst.keer} keer</b>`}. De tekenaar ziet in het geheim een woord.` },
+      { icoon: '✏️', tekst: `Teken het <b>op de iPad</b>, zonder praten, letters of cijfers. Makkelijk woord: <b>${inst.tekenen} sec</b>, gemiddeld: ${inst.tekenen + 15}, moeilijk: ${inst.tekenen + 30}.` },
+      { icoon: '📱', tekst: `Tijd om? Geef de iPad aan je team. Die hebben <b>${inst.raden} seconden</b> om te raden.` },
+      { icoon: '💡', tekst: 'Komen de raders er niet uit? Ze kunnen <b>tot 3 hints</b> vragen, van vaag naar duidelijk.' },
     ],
     punten: () => 'Geraden: makkelijk <b>3</b>, gemiddeld <b>4</b>, moeilijk <b>5 punten</b>. Elke hint kost <b>1 punt</b> (geraden is altijd minstens 1).',
     plaatje: () => `
